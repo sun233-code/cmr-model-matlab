@@ -6,8 +6,8 @@ function fig = CMR_FA_Forecast_System()
     % 添加Dynare路径
     addpath('/Applications/Dynare/6.4-arm64/matlab');
     
-    % 创建主界面 - 增大窗口尺寸
-    fig = uifigure('Name', 'CMR金融加速器模型预测系统', 'Position', [100, 100, 1200, 800]);
+    % 创建主界面 - 增大窗口尺寸以适应更宽的图表
+    fig = uifigure('Name', 'CMR金融加速器模型预测系统', 'Position', [100, 100, 1600, 800]);
     
     % 设置关闭回调函数
     fig.CloseRequestFcn = @(src, event) closeFA_GUI(fig);
@@ -43,13 +43,54 @@ function fig = CMR_FA_Forecast_System()
     financialPanel.Layout.Column = 1;
     
     financialTable = uitable(financialPanel, 'Position', [10, 30, 560, 150]);
-    financialTable.Data = {'变量', '稳态值', '经济含义';
-                       '企业净资产/GDP', '0.65', '企业财务健康状况';
-                       '信贷利差', '2.8%', '融资成本指标';
-                       '资本回报率', '4.2%', '投资盈利能力';
-                       '贷款/GDP', '1.85', '金融深化程度'};
     financialTable.ColumnName = {'金融指标', '稳态值', '经济含义'};
     financialTable.RowName = {};
+    
+    % 动态加载FA模型的稳态参数
+    try
+        % 加载FA模型的稳态参数文件
+        modelDir = '/Users/zuofei/Documents/MATLAB/CMR_Model';
+        faDataFile = fullfile(modelDir, 'ss_CMR_FA_US.mat');
+        
+        if exist(faDataFile, 'file')
+            ssData = load(faDataFile);
+            
+            % 计算实际的关键参数值
+            % 企业净资产/GDP 比率
+            n_over_Y = ssData.nUU / ssData.YUU;
+            
+            % 信贷利差 (资本回报率 - 无风险利率)
+            credit_spread = (ssData.RkXUU - ssData.ReXUU) * 100;  % 转换为百分比
+            
+            % 资本回报率
+            capital_return = ssData.RkXUU * 100;  % 转换为百分比
+            
+            % 贷款/GDP 比率
+            loan_to_gdp = ssData.btotUU / ssData.YUU;
+            
+            % 设置表格数据
+            financialTable.Data = {'变量', '稳态值', '经济含义';
+                               '企业净资产/GDP', sprintf('%.2f', n_over_Y), '企业财务健康状况';
+                               '信贷利差', sprintf('%.1f%%', credit_spread), '融资成本指标';
+                               '资本回报率', sprintf('%.1f%%', capital_return), '投资盈利能力';
+                               '贷款/GDP', sprintf('%.2f', loan_to_gdp), '金融深化程度'};
+        else
+            % 如果文件不存在，使用默认值
+            financialTable.Data = {'变量', '稳态值', '经济含义';
+                               '企业净资产/GDP', '数据加载失败', '企业财务健康状况';
+                               '信贷利差', '数据加载失败', '融资成本指标';
+                               '资本回报率', '数据加载失败', '投资盈利能力';
+                               '贷款/GDP', '数据加载失败', '金融深化程度'};
+        end
+    catch ME
+        % 如果加载失败，显示错误信息
+        financialTable.Data = {'变量', '稳态值', '经济含义';
+                           '企业净资产/GDP', '加载错误', '企业财务健康状况';
+                           '信贷利差', '加载错误', '融资成本指标';
+                           '资本回报率', '加载错误', '投资盈利能力';
+                           '贷款/GDP', '加载错误', '金融深化程度'};
+        fprintf('FA模型参数加载错误: %s\n', ME.message);
+    end
     
     % 2. 冲击选项面板（第一行第二列）
     shockPanel = uipanel(row1Grid, 'Title', '冲击选项');
@@ -64,7 +105,7 @@ function fig = CMR_FA_Forecast_System()
     
     uilabel(shockPanel, 'Text', '选择冲击类型:', 'Position', [leftMargin, 120, labelWidth, 22]);
     shockDropdown = uidropdown(shockPanel, 'Position', [leftMargin + labelWidth, 120, controlWidth, 22], ...
-        'Items', {'货币政策冲击', '技术冲击', '金融财富冲击', '风险冲击', '投资效率冲击'});
+        'Items', {'货币政策冲击', '技术冲击', '金融财富冲击', '投资效率冲击'});
     
     uilabel(shockPanel, 'Text', '冲击强度:', 'Position', [leftMargin, 70, labelWidth, 22]);
     shockSlider = uislider(shockPanel, 'Position', [leftMargin + labelWidth, 70, controlWidth, 3]);
@@ -84,14 +125,14 @@ function fig = CMR_FA_Forecast_System()
     forecastPanel.Layout.Row = 1;
     forecastPanel.Layout.Column = 1;
     
-    forecastAxes = uiaxes(forecastPanel, 'Position', [20, 20, 680, 180]);
+    forecastAxes = uiaxes(forecastPanel, 'Position', [20, 20, 1060, 180]);  % 宽度再增加25%
     
     % 4. 金融加速器效应面板（第三行第一列）
     acceleratorPanel = uipanel(row2Grid, 'Title', '金融加速器效应');
     acceleratorPanel.Layout.Row = 2;
     acceleratorPanel.Layout.Column = 1;
     
-    acceleratorAxes = uiaxes(acceleratorPanel, 'Position', [20, 20, 680, 180]);
+    acceleratorAxes = uiaxes(acceleratorPanel, 'Position', [20, 20, 1060, 180]);  % 宽度再增加25%
     
     % 5. 控制面板（第二、三行第二列合并）
     controlPanel = uipanel(row2Grid, 'Title', '控制操作');
@@ -139,7 +180,7 @@ function fig = CMR_FA_Forecast_System()
     % 设置回调函数
     shockDropdown.ValueChangedFcn = @(src,event) updateShockSlider(shockDropdown, shockSlider, shockValueLabel, economicLabel);
     shockSlider.ValueChangedFcn = @(src,event) updateShockValueDisplay(shockDropdown, shockSlider, shockValueLabel, economicLabel);
-    runButton.ButtonPushedFcn = @(btn,event) runFAForecast(fig, shockDropdown, shockSlider, forecastAxes, acceleratorAxes);
+    runButton.ButtonPushedFcn = @(btn,event) runForecast(fig, shockDropdown, shockSlider, forecastAxes, acceleratorAxes);
     compareButton.ButtonPushedFcn = @(btn,event) compareWithBaseline();
     exportButton.ButtonPushedFcn = @(btn,event) exportFinancialResults();
     exitButton.ButtonPushedFcn = @(btn,event) delete(fig);
@@ -170,12 +211,6 @@ function updateShockSlider(shockDropdown, shockSlider, shockValueLabel, economic
             shockSlider.MajorTicks = [-0.05, -0.025, 0, 0.025, 0.05];
             shockSlider.MajorTickLabels = {'-5%', '-2.5%', '0%', '+2.5%', '+5%'};
             shockValueLabel.Text = '0.00% 存活率冲击';
-            
-        case '风险冲击'
-            shockSlider.Limits = [-0.1, 0.1];  % ±10% 风险溢价冲击
-            shockSlider.MajorTicks = [-0.1, -0.05, 0, 0.05, 0.1];
-            shockSlider.MajorTickLabels = {'-10%', '-5%', '0%', '+5%', '+10%'};
-            shockValueLabel.Text = '0.00% 风险溢价冲击';
             
         case '投资效率冲击'
             shockSlider.Limits = [-0.05, 0.05];  % ±5% 投资效率冲击
@@ -239,19 +274,6 @@ function updateShockValueDisplay(shockDropdown, shockSlider, shockValueLabel, ec
                 economicLabel.FontColor = [0.3, 0.3, 0.3];
             end
             
-        case '风险冲击'
-            shockValueLabel.Text = sprintf('%.1f%% 风险溢价冲击', intensity*100);
-            if intensity > 0
-                economicLabel.Text = '风险溢价上升 (融资成本↑)';
-                economicLabel.FontColor = [0.8, 0.2, 0.2];
-            elseif intensity < 0
-                economicLabel.Text = '风险溢价下降 (融资成本↓)';
-                economicLabel.FontColor = [0.2, 0.6, 0.2];
-            else
-                economicLabel.Text = '风险溢价稳定';
-                economicLabel.FontColor = [0.3, 0.3, 0.3];
-            end
-            
         case '投资效率冲击'
             shockValueLabel.Text = sprintf('%.1f%% 投资效率冲击', intensity*100);
             if intensity > 0
@@ -268,7 +290,7 @@ function updateShockValueDisplay(shockDropdown, shockSlider, shockValueLabel, ec
 end
 
 % 预测运行函数
-function runFAForecast(fig, shockDropdown, shockSlider, forecastAxes, acceleratorAxes)
+function runForecast(fig, shockDropdown, shockSlider, forecastAxes, acceleratorAxes)
     % 获取用户选择的冲击参数
     selectedShock = shockDropdown.Value;
     shockIntensity = shockSlider.Value;
@@ -284,24 +306,21 @@ function runFAForecast(fig, shockDropdown, shockSlider, forecastAxes, accelerato
         case '金融财富冲击'
             displayIntensity = shockIntensity * 100;
             unit = '%';
-        case '风险冲击'
-            displayIntensity = shockIntensity * 100;
-            unit = '%';
         case '投资效率冲击'
             displayIntensity = shockIntensity * 100;
             unit = '%';
     end
     
-    uialert(fig, sprintf('正在运行%s预测...\n冲击强度: %.2f%s', selectedShock, displayIntensity, unit), '预测进行中');
+    uialert(fig, sprintf('正在运行%s预测...\n冲击强度: %.2f%s\n开始稳态计算...', selectedShock, displayIntensity, unit), '预测进行中');
     
     % 这里会调用Dynare运行模型
     try
         currentShockVar = runDynareForecast(fig, selectedShock, shockIntensity);
         
         % 更新预测图表
-        updateForecastCharts(currentShockVar, forecastAxes, acceleratorAxes);
+        updateForecastCharts(currentShockVar, shockIntensity, forecastAxes, acceleratorAxes);
         
-        uialert(fig, '金融预测完成！', '成功');
+        uialert(fig, '金融预测完成！\n稳态计算成功，冲击响应已生成', '成功');
     catch e
         % 显示详细的经济学错误分析
         errorMsg = sprintf('金融预测计算失败\n\n错误信息: %s\n\n可能的经济学原因:\n• 冲击强度超出模型稳定性范围\n• 参数校准不匹配当前经济环境\n• 金融加速器效应导致数值不稳定\n• 稳态计算存在残差\n\n建议解决方案:\n• 尝试更小的冲击强度\n• 检查模型参数设置\n• 验证Dynare模型文件完整性', e.message);
@@ -321,23 +340,19 @@ function shockVar = runDynareForecast(fig, shockType, intensity)
     switch shockType
         case '货币政策冲击'
             shockVar = 'e_xpU';
-            shockValue = intensity * 0.0005;  % 降低冲击强度以提高稳定性
+            shockValue = intensity * 0.01;  % 增大冲击强度
             
         case '技术冲击'
             shockVar = 'e_epsilU';
-            shockValue = intensity * 0.0015;  % 降低冲击强度以提高稳定性
+            shockValue = intensity * 0.02;  % 增大冲击强度
             
         case '金融财富冲击'
             shockVar = 'e_gammaU';
-            shockValue = intensity * 0.0002;  % 大幅降低金融冲击强度
-            
-        case '风险冲击'
-            shockVar = 'e_sigmaU';
-            shockValue = intensity * 0.0003;  % 降低冲击强度以提高稳定性
+            shockValue = intensity * 0.015;  % 增大冲击强度
             
         case '投资效率冲击'
             shockVar = 'e_zetaiU';
-            shockValue = intensity * 0.0004;  % 降低冲击强度以提高稳定性
+            shockValue = intensity * 0.02;  % 增大冲击强度
     end
     
     % 直接使用原始模型文件，不创建临时文件
@@ -346,15 +361,50 @@ function shockVar = runDynareForecast(fig, shockType, intensity)
         
         % 使用正确的Dynare调用方式
         fprintf('=== 开始Dynare计算 (使用原始模型文件) ===\n');
+        fprintf('开始稳态计算...\n');
         runDynareWithParameters('/Users/zuofei/Documents/MATLAB/CMR_Model/CMR_FA_64_fixed.mod', shockVar, shockValue);
-        fprintf('=== Dynare运行完成 ===\n');
+        fprintf('Dynare运行完成\n');
         
-        % 检查稳态计算是否成功
+        % 检查Dynare输出结构 - 检查多个可能的文件路径
         modelDir = '/Users/zuofei/Documents/MATLAB/CMR_Model';
-        if exist(fullfile(modelDir, 'CMR_FA_64_fixed', 'oo_.mat'), 'file')
-            load(fullfile(modelDir, 'CMR_FA_64_fixed', 'oo_.mat'), 'oo_');
+        
+        % Dynare可能生成的不同文件路径
+        file_paths = {
+            fullfile(modelDir, 'CMR_FA_64_fixed', 'oo_.irfs.mat'),
+            fullfile(modelDir, 'CMR_FA_64_fixed', 'oo_.mat'),
+            fullfile(modelDir, 'CMR_FA_64_fixed', 'Output', 'CMR_FA_64_fixed_results.mat')
+        };
+        
+        oo_loaded = false;
+        
+        for i = 1:length(file_paths)
+            file_path = file_paths{i};
+            if exist(file_path, 'file')
+                fprintf('找到Dynare输出文件: %s\n', file_path);
+                try
+                    loaded_data = load(file_path);
+                    
+                    % 检查是否包含oo_结构体
+                    if isfield(loaded_data, 'oo_')
+                        oo_ = loaded_data.oo_;
+                        fprintf('成功加载oo_结构体\n');
+                        oo_loaded = true;
+                        break;
+                    else
+                        fprintf('文件中不包含oo_结构体\n');
+                    end
+                catch e
+                    fprintf('加载文件失败: %s\n', e.message);
+                end
+            else
+                fprintf('文件不存在: %s\n', file_path);
+            end
+        end
+        
+        if oo_loaded
+            % 检查稳态计算是否成功
             if isfield(oo_, 'steady_state') && ~isempty(oo_.steady_state)
-                fprintf('稳态计算成功完成\n');
+                fprintf('稳态计算成功完成 ✓\n');
                 
                 % 检查稳态残差
                 if isfield(oo_, 'resid')
@@ -362,22 +412,24 @@ function shockVar = runDynareForecast(fig, shockType, intensity)
                     fprintf('最大稳态残差: %.2e\n', maxResid);
                     if maxResid > 1e-6
                         fprintf('警告: 稳态残差较大，可能影响模型稳定性\n');
+                    else
+                        fprintf('稳态残差在可接受范围内 ✓\n');
                     end
+                else
+                    fprintf('警告: 未找到残差数据，无法验证稳态精度\n');
                 end
             else
-                fprintf('警告: 稳态计算可能有问题\n');
+                fprintf('警告: 稳态计算可能有问题 - 稳态数据为空或不存在\n');
             end
-        end
-        
-        % 检查输出文件 - 修正路径
-        if exist(fullfile(modelDir, 'CMR_FA_64_fixed', 'Output', 'CMR_FA_64_fixed_results.mat'), 'file')
-            fprintf('IRF文件已生成\n');
+            
+            % 检查IRF数据
+            if isfield(oo_, 'irfs')
+                fprintf('IRF数据已生成，包含变量: %s\n', strjoin(fieldnames(oo_.irfs), ', '));
+            else
+                fprintf('警告: oo_结构体不包含irfs字段\n');
+            end
         else
-            fprintf('警告: IRF文件未生成，检查Dynare日志\n');
-            if exist(fullfile(modelDir, 'CMR_FA_64_fixed.log'), 'file')
-                logContent = fileread(fullfile(modelDir, 'CMR_FA_64_fixed.log'));
-                fprintf('Dynare日志:\n%s\n', logContent);
-            end
+            fprintf('警告: 未找到有效的Dynare输出文件\n');
         end
     catch e
         errorMsg = sprintf('Dynare运行错误: %s\n\n可能的原因:\n- 冲击强度过大导致模型不稳定\n- 模型参数初始化问题\n- 数值求解困难\n\n建议尝试:\n- 使用更小的冲击强度\n- 检查模型文件完整性', e.message);
@@ -398,8 +450,13 @@ end
 
 % createForecastModFile函数已移除，现在直接使用原始模型文件
 
-function updateForecastCharts(shockVarName, forecastAxes, acceleratorAxes)
+function updateForecastCharts(shockVarName, shockValue, forecastAxes, acceleratorAxes)
     % 更新预测图表 - 加载Dynare脉冲响应数据
+    
+    % 清除之前的图表数据，避免曲线叠加
+    cla(forecastAxes);
+    cla(acceleratorAxes);
+    
     try
         % 尝试加载Dynare生成的IRF数据（使用绝对路径）
         modelDir = '/Users/zuofei/Documents/MATLAB/CMR_Model';
@@ -425,36 +482,94 @@ function updateForecastCharts(shockVarName, forecastAxes, acceleratorAxes)
                 error('IRF数据结构不完整');
             end
             
-            % 从Dynare输出中提取变量（使用实际冲击类型）- 处理嵌套结构
+            % 从Dynare输出中提取变量（使用实际冲击类型）
             try
-                % 处理嵌套的IRF数据结构
-                irfs_struct = oo_.irfs;
+                % 调试：显示所有可用的IRF变量
+                fprintf('可用的IRF变量: %s\n', strjoin(fieldnames(oo_.irfs), ', '));
+                fprintf('冲击变量名: %s\n', shockVarName);
                 
-                % 尝试获取变量数据，处理可能的嵌套结构
-                yu_data = get_irf_data(irfs_struct, ['YU_', shockVarName]);
-                piu_data = get_irf_data(irfs_struct, ['piU_', shockVarName]);
-                nu_data = get_irf_data(irfs_struct, ['nU_', shockVarName]);
-                rexu_data = get_irf_data(irfs_struct, ['ReXU_', shockVarName]);
+                % 确保使用与plots_CMR_FA相同的变量集
+                if isfield(oo_.irfs, ['YU_', shockVarName])
+                    yu_data = oo_.irfs.(['YU_', shockVarName]);
+                    gdpGrowth = yu_data(1:20) * 100;  % 转换为百分比
+                else
+                    error('YU变量不存在');
+                end
                 
-                gdpGrowth = yu_data(1:20) * 100;  % 转换为百分比
-                inflation = piu_data(1:20) * 400;  % 年化通胀率
-                netWorth = nu_data(1:20) * 100;   % 净资产百分比变化
-                creditSpread = rexu_data(1:20) * 10000;  % 利差基点变化
-            catch
+                if isfield(oo_.irfs, ['piU_', shockVarName])
+                    piu_data = oo_.irfs.(['piU_', shockVarName]);
+                    inflation = piu_data(1:20) * 400;  % 年化通胀率
+                else
+                    error('piU变量不存在');
+                end
+                
+                if isfield(oo_.irfs, ['nU_', shockVarName])
+                    nu_data = oo_.irfs.(['nU_', shockVarName]);
+                    netWorth = nu_data(1:20) * 100;   % 净资产百分比变化
+                else
+                    error('nU变量不存在');
+                end
+                
+                if isfield(oo_.irfs, ['ReXU_', shockVarName])
+                    rexu_data = oo_.irfs.(['ReXU_', shockVarName]);
+                    % 使用与plots_CMR_FA相同的年化转换公式
+                    temp_rexu = rexu_data(1:20);
+                    creditSpread = ((1 + temp_rexu).^4 - 1) * 10000;  % 利差基点变化（年化）
+                else
+                    error('ReXU变量不存在');
+                end
+                
+                % 尝试提取plots_CMR_FA中使用的其他变量用于调试
+                if isfield(oo_.irfs, ['iU_', shockVarName])
+                    iu_data = oo_.irfs.(['iU_', shockVarName]);
+                    fprintf('iU变量存在，长度: %d\n', length(iu_data));
+                end
+                
+                if isfield(oo_.irfs, ['btotU_', shockVarName])
+                    btotu_data = oo_.irfs.(['btotU_', shockVarName]);
+                    fprintf('btotU变量存在，长度: %d\n', length(btotu_data));
+                end
+                
+                % 显示GUI界面提取的数据摘要
+                fprintf('GUI提取的数据摘要:\n');
+                fprintf('  GDP增长率: 长度=%d, 前5个值: [', length(gdpGrowth));
+                fprintf('%.4f ', gdpGrowth(1:min(5, length(gdpGrowth))));
+                fprintf(']\n');
+                
+                fprintf('  通胀率: 长度=%d, 前5个值: [', length(inflation));
+                fprintf('%.4f ', inflation(1:min(5, length(inflation))));
+                fprintf(']\n');
+                
+                fprintf('  净资产: 长度=%d, 前5个值: [', length(netWorth));
+                fprintf('%.4f ', netWorth(1:min(5, length(netWorth))));
+                fprintf(']\n');
+                
+                fprintf('  信贷利差: 长度=%d, 前5个值: [', length(creditSpread));
+                fprintf('%.4f ', creditSpread(1:min(5, length(creditSpread))));
+                fprintf(']\n');
+                
+                fprintf('成功提取IRF数据\n');
+            catch e
+                fprintf('特定变量提取失败: %s\n', e.message);
+                
                 % 如果特定变量不存在，使用第一个可用的变量
                 varNames = fieldnames(oo_.irfs);
+                fprintf('尝试使用前4个可用变量: %s\n', strjoin(varNames(1:min(4,length(varNames))), ', '));
+                
                 if length(varNames) >= 4
-                    var1_data = get_irf_data(oo_.irfs, varNames{1});
-                    var2_data = get_irf_data(oo_.irfs, varNames{2});
-                    var3_data = get_irf_data(oo_.irfs, varNames{3});
-                    var4_data = get_irf_data(oo_.irfs, varNames{4});
+                    var1_data = oo_.irfs.(varNames{1});
+                    var2_data = oo_.irfs.(varNames{2});
+                    var3_data = oo_.irfs.(varNames{3});
+                    var4_data = oo_.irfs.(varNames{4});
                     
                     gdpGrowth = var1_data(1:20) * 100;
                     inflation = var2_data(1:20) * 400;
                     netWorth = var3_data(1:20) * 100;
                     creditSpread = var4_data(1:20) * 10000;
+                    
+                    fprintf('使用备用变量成功\n');
                 else
-                    error('IRF数据变量不足');
+                    error('IRF数据变量不足，只有 %d 个变量', length(varNames));
                 end
             end
         else
@@ -467,29 +582,73 @@ function updateForecastCharts(shockVarName, forecastAxes, acceleratorAxes)
         rethrow(e);
     end
     
-    % 更新预测图表 (中文专业标注)
+    % 清除之前的图表
+    cla(forecastAxes);
+    
+    % 更新预测图表 - 双Y轴显示 (中文专业标注)
+    % 左Y轴：百分比变化变量
+    yyaxis(forecastAxes, 'left');
     plot(forecastAxes, time, gdpGrowth, 'b-', 'LineWidth', 2);
     hold(forecastAxes, 'on');
     plot(forecastAxes, time, inflation, 'r-', 'LineWidth', 2);
     plot(forecastAxes, time, netWorth, 'g-', 'LineWidth', 2);
-    hold(forecastAxes, 'off');
-    legend(forecastAxes, {'实际GDP增长率 (%)', '年化通胀率 (%)', '企业净资产/GDP比率 (%)'}, 'Location', 'best');
-    xlabel(forecastAxes, '时间 (季度)', 'FontSize', 10, 'FontWeight', 'bold');
     ylabel(forecastAxes, '偏离稳态的百分比变化', 'FontSize', 10, 'FontWeight', 'bold');
-    title(forecastAxes, '主要经济变量对冲击的响应路径', 'FontSize', 12, 'FontWeight', 'bold');
+    forecastAxes.YColor = 'blue';
+    
+    % 右Y轴：信贷利差（基点）
+    yyaxis(forecastAxes, 'right');
+    plot(forecastAxes, time, creditSpread, 'c-', 'LineWidth', 2);
+    ylabel(forecastAxes, '信贷利差 (基点变化)', 'FontSize', 10, 'FontWeight', 'bold');
+    forecastAxes.YColor = 'cyan';
+    
+    hold(forecastAxes, 'off');
+    legend(forecastAxes, {'实际GDP增长率 (%)', '年化通胀率 (%)', '企业净资产/GDP比率 (%)', '信贷利差 (基点)'}, 'Location', 'northeastoutside');
+    xlabel(forecastAxes, '时间 (季度)', 'FontSize', 10, 'FontWeight', 'bold');
+    title(forecastAxes, '金融加速器模型 - 主要经济变量响应 (双Y轴)', 'FontSize', 12, 'FontWeight', 'bold');
     grid(forecastAxes, 'on');
     
-    % 更新金融加速器效应图表 (中文专业标注)
-    plot(acceleratorAxes, time, creditSpread, 'm-', 'LineWidth', 2);
-    hold(acceleratorAxes, 'on');
+    % 更新金融加速器效应图表 - 双Y轴显示金融机制 (中文专业标注)
+    % 左Y轴：百分比变化变量
+    yyaxis(acceleratorAxes, 'left');
     plot(acceleratorAxes, time, netWorth, 'g-', 'LineWidth', 2);
+    hold(acceleratorAxes, 'on');
+    ylabel(acceleratorAxes, '企业净资产/GDP比率 (%)', 'FontSize', 10, 'FontWeight', 'bold');
+    acceleratorAxes.YColor = 'green';
+    
+    % 右Y轴：基点变化变量
+    yyaxis(acceleratorAxes, 'right');
+    plot(acceleratorAxes, time, creditSpread, 'm-', 'LineWidth', 2);
+    
+    % 添加资本回报率变量 (金融加速器核心变量)
+    try
+        rkx_data = oo_.irfs.(['RkXU_', shockVarName]);
+        rkx_spread = rkx_data(1:20)*10000;  % 转换为基点
+        plot(acceleratorAxes, time, rkx_spread, 'r-', 'LineWidth', 2);
+        hasRkxData = true;
+    catch
+        hasRkxData = false;
+    end
+    
     plot(acceleratorAxes, time, zeros(size(time)), 'k--', 'LineWidth', 1);
+    ylabel(acceleratorAxes, '利差 (基点变化)', 'FontSize', 10, 'FontWeight', 'bold');
+    acceleratorAxes.YColor = 'red';
     hold(acceleratorAxes, 'off');
-    legend(acceleratorAxes, {'信贷利差 (基点变化)', '企业净资产/GDP比率 (%)', '稳态基准线'}, 'Location', 'best');
+    
+    if hasRkxData
+        legend(acceleratorAxes, {'企业净资产/GDP比率 (%)', '信贷利差 (基点)', '资本回报率利差 (基点)', '稳态基准线'}, 'Location', 'northeastoutside');
+    else
+        legend(acceleratorAxes, {'企业净资产/GDP比率 (%)', '信贷利差 (基点)', '稳态基准线'}, 'Location', 'northeastoutside');
+    end
     xlabel(acceleratorAxes, '时间 (季度)', 'FontSize', 10, 'FontWeight', 'bold');
-    ylabel(acceleratorAxes, '偏离稳态的变化幅度', 'FontSize', 10, 'FontWeight', 'bold');
-    title(acceleratorAxes, '金融加速器效应：信贷渠道与资产负债表传导', 'FontSize', 12, 'FontWeight', 'bold');
+    title(acceleratorAxes, '金融加速器核心机制：信贷与资本回报动态 (双Y轴)', 'FontSize', 12, 'FontWeight', 'bold');
     grid(acceleratorAxes, 'on');
+    
+    % 调用绘图函数生成完整的plot图表，传递冲击类型信息
+    fprintf('开始生成完整的FA模型plot图表...\n');
+    % 确保全局变量在调用plots_CMR_FA之前正确设置
+    assignin('base', 'shockVarName', shockVarName);
+    fprintf('设置全局变量shockVarName = %s\n', shockVarName);
+    plots_CMR_FA();
 end
 
 %% 辅助函数 - 金融数据验证
@@ -806,8 +965,8 @@ function runDynareWithParameters(modFile, shockVar, shockValue)
         end
         
         % 使用相对路径调用Dynare
-        % 简化选项进行调试
-        dynare(modFileName, 'nostrict');
+        % 显示完整输出以便调试
+        dynare(modFileName);
         cd(currentDir);  % 恢复原目录
     catch e
         cd(currentDir);  % 确保恢复原目录
@@ -902,19 +1061,3 @@ function cleanupFATemporaryFiles()
     end
 end
 
-% 处理嵌套IRF数据的辅助函数
-function irf_data = get_irf_data(irfs_struct, field_name)
-    % 从嵌套的IRF结构中提取数据
-    if isfield(irfs_struct, field_name)
-        field_data = irfs_struct.(field_name);
-        
-        % 处理嵌套结构：如果数据是1x1数组，提取实际数据
-        if isequal(size(field_data), [1, 1]) && isnumeric(field_data)
-            irf_data = field_data(:);  % 转换为列向量
-        else
-            irf_data = field_data;
-        end
-    else
-        error('IRF字段不存在: %s', field_name);
-    end
-end
